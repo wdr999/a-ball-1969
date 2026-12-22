@@ -6,7 +6,7 @@
   var DATA = window.ABALL_DATA;
   var KEY = 'a-ball-' + DATA.season;
   var UNDO = KEY + '-before-reset';
-  var CARDS = 1;                  // raise it whenever the cards or lineups change
+  var CARDS = 2;                  // raise it whenever the cards or lineups change
   var TEAMS = DATA.leagues.AL.concat(DATA.leagues.NL);
   DATA.teams = TEAMS;
   var STARTERS = {};              // the cards of the men who start games here
@@ -33,7 +33,14 @@
 
   // a game under way is its dice, so it only means anything with the cards it was rolled on
   function upToDate(s) {
-    if (s.cards !== CARDS) { s.live = {}; s.cards = CARDS; }
+    if (s.cards !== CARDS) {
+      // version 1 played each pair twice: its first 60 games are today's pool games, the rest no longer exist
+      if (s.cards === 1) {
+        Object.keys(s.done).forEach(function (n) { if (n > Tournament.POOL_GAMES) delete s.done[n]; });
+      }
+      s.live = {};
+      s.cards = CARDS;
+    }
     return s;
   }
 
@@ -174,7 +181,7 @@
     var group = view.group || (next && next.pool) || (state.poolsDone ? 'P' : 'A');
     var html = chips('group', Tournament.POOLS.map(function (p) { return [p, 'Pool ' + p]; }).concat([['P', 'Playoffs']]), group);
     if (group === 'P') {
-      if (!state.poolsDone) return html + '<p class="note">The elimination rounds are set when all 120 pool games are played.</p>';
+      if (!state.poolsDone) return html + '<p class="note">The elimination rounds are set when all ' + Tournament.POOL_GAMES + ' pool games are played.</p>';
       var label = '';
       state.games.filter(function (g) { return g.stage === 'playoff'; }).forEach(function (g) {
         var heading = 'Game ' + g.game + ' &middot; ' + (g.series < 4 ? 'Round 1' : g.series < 6 ? 'League Championships' : 'World Series');

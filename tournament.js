@@ -1,5 +1,5 @@
 /* The tournament: two American League pools and two National League pools of six,
-   home and away, then the top two of each pool in best-of-3 series. The leagues do
+   each pair meeting once, then the top two of each pool in best-of-3 series. The leagues do
    not meet until the final.
 
    draw = Tournament.draw(data.leagues, random)         random() in [0, 1)
@@ -12,7 +12,7 @@
 
   var POOLS = ['A', 'B', 'C', 'D'];
   var LEAGUE_OF = { A: 'AL', B: 'AL', C: 'NL', D: 'NL' };
-  var POOL_ROUNDS = 10, POOL_GAMES = 120;
+  var POOL_ROUNDS = 5, POOL_GAMES = 60;
 
   function shuffle(list, random) {
     var out = list.slice();
@@ -28,9 +28,9 @@
     return { A: al.slice(0, 6), B: al.slice(6), C: nl.slice(0, 6), D: nl.slice(6) };
   }
 
-  // circle method, then the same rounds again with home and away swapped: [[away, home], ...] per round
+  // circle method, each pair once: [[away, home], ...] per round; three of the six get 3 home games, three get 2
   function roundRobin(teams) {
-    var n = teams.length, order = teams.map(function (t, i) { return i; }), first = [];
+    var n = teams.length, order = teams.map(function (t, i) { return i; }), rounds = [];
     for (var r = 0; r < n - 1; r++) {
       var games = [];
       for (var i = 0; i < n / 2; i++) {
@@ -38,15 +38,13 @@
         var swap = i === 0 ? r % 2 === 1 : i % 2 === 1;
         games.push(swap ? [teams[a], teams[b]] : [teams[b], teams[a]]);
       }
-      first.push(games);
+      rounds.push(games);
       order = [order[0], order[n - 1]].concat(order.slice(1, n - 1));
     }
-    return first.concat(first.map(function (games) {
-      return games.map(function (g) { return [g[1], g[0]]; });
-    }));
+    return rounds;
   }
 
-  /* the team's lineup and starter for its game number `index` (0-9 pool, 10 on in the playoffs) */
+  /* the team's lineup and starter for its game number `index` (0-4 pool, 5 on in the playoffs) */
   function side(data, team, index) {
     var s = data.sides[team][index];
     return { lineup: s.lineup.concat([[s.starter, 'P']]), starter: s.starter };
@@ -86,9 +84,9 @@
 
   // game numbers: every series' first game comes before anybody's second
   function number(series, g) {
-    if (series < 4) return 121 + g * 4 + series;
-    if (series < 6) return 133 + g * 2 + (series - 4);
-    return 139 + g;
+    if (series < 4) return POOL_GAMES + 1 + g * 4 + series;
+    if (series < 6) return POOL_GAMES + 13 + g * 2 + (series - 4);
+    return POOL_GAMES + 19 + g;
   }
 
   // better pool finish, then pool record, runs scored a game, runs allowed a game
@@ -148,7 +146,7 @@
         var homeAt = g === 1 ? 1 : 0, awayAt = 1 - homeAt;
         var one = game(data, { num: number(s, g), stage: 'playoff', series: s, game: g + 1, round: def.name,
           away: two[awayAt].team, home: two[homeAt].team, label: def.name + ', Game ' + (g + 1) },
-        10 + before[awayAt] + g, 10 + before[homeAt] + g);
+        POOL_ROUNDS + before[awayAt] + g, POOL_ROUNDS + before[homeAt] + g);
         games.push(one);
         entry.games.push(one);
         rows[one.num] = rowsOf(one);
