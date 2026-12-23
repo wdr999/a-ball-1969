@@ -12,8 +12,13 @@
    A column-2 7 or 8 is read as against a Grade D pitcher, and data.reassign holds the
    chart's "Double Column Cards, use #N result" notes (apba-web's second_column.py).
 
+   The count is kept too. A result that is only a pitch (Ball, Strike, Foul, two balls
+   against a Z, a runner play that names one, "one strike on batter" after a steal) goes
+   on it, and ball four or strike three ends the at-bat. A foul is never strike three,
+   except a foul bunt. apba-web keeps no count: act(type, die, true) plays its way.
+
    A saved game is just the list of actions with their dice, so replaying the list
-   rebuilds it exactly. */
+   rebuilds it exactly. Actions rolled with the count carry c: 1; older ones don't. */
 (function (root) {
   'use strict';
 
@@ -74,6 +79,29 @@
     return { kind: r[0], batter: r[1], runners: runners, sub: r[3], err: r[4], cond: r[5], batterSb: r[6] };
   }
 
+  /* The pitches a result that isn't a finished at-bat puts on the batter, from the
+     chart's wording; null when it names none (a steal, a wild pitch, rain). */
+  function pitchOf(text, kind) {
+    var said = text.replace(/^[CD]-/, '');
+    function pitch(balls, strikes, foul) { return { balls: balls, strikes: strikes, foul: !!foul }; }
+    if (kind === 'NOPA' && /\bZZ?\b[^)]*\b2 balls/.test(said)) return pitch(2, 0);
+    if (/^ball\b/i.test(said)) return pitch(1, 0);
+    if (/^two strikes/i.test(said)) return pitch(0, 2);
+    if (/^(foul )?strike\b/i.test(said)) return pitch(0, 1);      // "Foul strike" is the bunt chart's
+    if (/^foul\b/i.test(said)) return pitch(0, 1, true);
+    return null;
+  }
+
+  /* "two balls, one strike on batter": pitches the next man saw while the hitter stole. */
+  function nextCount(text) {
+    var words = { one: 1, two: 2, three: 3 };
+    function find(what) {
+      var found = new RegExp('\\b(one|two|three|\\d) ' + what + 's?\\b', 'i').exec(text);
+      return found ? words[found[1].toLowerCase()] || Number(found[1]) : 0;
+    }
+    return { balls: find('ball'), strikes: find('strike') };
+  }
+
   /* The third-out rules (official_chart.resolve). */
   function settle(o, outsBefore) {
     var from = Object.keys(o.runners).map(Number).sort(function (a, b) { return b - a; });
@@ -129,7 +157,7 @@
     var G = {
       meta: meta,
       sides: [side(meta.away), side(meta.home)],
-      inning: 1, half: 0, outs: 0, bases: [null, null, null],
+      inning: 1, half: 0, outs: 0, bases: [null, null, null], balls: 0, strikes: 0,
       pending: 'pa', over: false, plays: [], last: null,
       column2: null               // the roll that showed 0, while column 2 is still to be rolled
     };
@@ -164,6 +192,8 @@
       var b = bat();
       b.line.push(0);
       G.outs = 0;
+      G.balls = 0;
+      G.strikes = 0;
       G.bases = [null, null, null];
       events = [];
       newPA();
@@ -236,7 +266,22 @@
       return '';
     }
 
-    function swingOrBunt(type, die) {
+    /* Ball four or strike three, with whatever the runners did on the pitch. */
+    function endCount(o, kind) {
+      var moving = !(kind === 'SO' && G.outs === 2);    // strike three ends the inning first
+      var runners = {}, forced = kind === 'BB';
+      [1, 2, 3].forEach(function (base) {
+        if (!G.bases[base - 1]) { forced = false; return; }
+        var to = moving && o.runners[base] !== undefined ? o.runners[base] : base;
+        var next = base === 3 ? 'S' : base + 1;
+        if (forced && to !== 'X' && to !== 'S' && (next === 'S' || to < next)) to = next;
+        runners[base] = to;
+      });
+      return { kind: kind, batter: kind === 'BB' ? 1 : 'X', runners: runners, sub: moving ? o.sub : null,
+               err: moving ? o.err : 0, cond: [], batterSb: 0 };
+    }
+
+    function swingOrBunt(type, die, counting) {
       var batter = G.batter(), pitcher = fld().pitcher;
       var dice = [die(), die()];
       var first = G.column2;          // set when this roll reads column 2
@@ -278,10 +323,26 @@
         steal14 = true;
       }
 
+      var running = o.kind === 'RUN';   // only the runners' doing: told and booked that way
+      var pitch = counting && (running || o.kind === 'NOPA') ? pitchOf(found.text, o.kind) : null;
+      var full = null;                  // 'BB' or 'SO' when this pitch ends the at-bat
+      if (pitch) {
+        G.balls += pitch.balls;
+        if (!pitch.foul || G.strikes < 2) G.strikes += pitch.strikes;
+        full = G.strikes >= 3 ? 'SO' : G.balls >= 4 ? 'BB' : null;
+        if (full) {
+          o = endCount(o, full);
+          notes.push(full === 'BB' ? 'Ball four.' : type === 'bunt' ? 'Strike three, bunting.' : 'Strike three.');
+          shown.note = notes.join(' ');
+        }
+      }
+      function count() { return pitch ? 'Count ' + G.balls + '-' + G.strikes + '. ' : ''; }
+
       if (o.kind === 'NOPA') {
         var word = /^(foul strike|foul|ball|strike|two strikes)/i.exec(found.text.replace(/^[CD]-/, ''));
         shown.label = /rain|game called/i.test(found.text) ? 'NO PLAY' : word ? word[1].toUpperCase() : 'NO PLAY';
-        notes.push('Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.'));
+        if (pitch && pitch.balls === 2) shown.label = 'TWO BALLS';
+        notes.push(count() + 'Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.'));
         shown.note = notes.join(' ');
         shown.text = '';
         return;
@@ -397,18 +458,18 @@
         var man = runnerAt(r).batter;
         scored.push(man);
         scores(man);
-        if (!isPA && steals) { man.s.SB += 1; man.log += 's'; moved.push(man.card.name + ' steals home.'); }
+        if (running && steals) { man.s.SB += 1; man.log += 's'; moved.push(man.card.name + ' steals home.'); }
       });
       Object.keys(o.runners).map(Number).sort(function (x, y) { return y - x; }).forEach(function (r) {
         var man = runnerAt(r).batter, to = o.runners[r];
         if (to === 'X') {
-          if (!isPA) {
+          if (running) {
             if (o.sub === 'po') moved.push(man.card.name + ' is picked off.');
             else { man.s.CS += 1; moved.push(man.card.name + ' is out ' + (o.sub === 'cs' ? 'on the bases.' : 'stealing.')); }
           } else if (o.kind !== 'DP' || o.batter !== 'X' || type === 'bunt') {
             moved.push(man.card.name + ' is thrown out.');
           }
-        } else if (!isPA && typeof to === 'number' && to > r) {
+        } else if (running && typeof to === 'number' && to > r) {
           if (steals) { man.s.SB += 1; man.log += 's'; moved.push(man.card.name + ' steals ' + BASE_WORDS[to - 1] + '.'); }
           else moved.push(man.card.name + ' goes to ' + BASE_WORDS[to - 1] + '.');
         }
@@ -443,7 +504,7 @@
           : steals ? (res.outs ? 'STEAL ATTEMPT' : 'STOLEN BASE')
           : o.sub === 'po' ? 'PICKED OFF' : res.outs ? 'OUT ON THE BASES' : 'RUNNERS MOVE';
         text = (called ? called + '. ' : '') + moved.join(' ');
-        notes.push('Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.'));
+        notes.push(count() + 'Same batter: ' + (type === 'bunt' ? 'roll again.' : 'swing again.'));
         shown.note = notes.join(' ');
       } else {
         if (o.kind === 'OUT' && type === 'swing') {
@@ -456,14 +517,15 @@
           text = name + (sacrifice ? ' sacrifices.' : ' bunts and is out.');
         } else {
           label = LABELS[o.kind];
-          text = name + ' ' + VERBS[o.kind] + where(o, found.text) + '.';
+          text = name + ' ' + VERBS[o.kind] + where(o, found.text) +
+            (full ? (full === 'BB' ? ' (ball four)' : ' (strike three)') : '') + '.';
           if (type === 'bunt' && o.kind === '1B') { label = 'BUNT SINGLE'; text = name + ' beats out a bunt.'; }
         }
         if (o.kind === 'DP' && res.outs < 2) { label = 'OUT'; text = name + ' is out.'; }
         if (steal14) moved.unshift(name + ' then steals second.');
         if (moved.length) text += ' ' + moved.join(' ');
       }
-      if (scored.length && !(steals && !isPA)) {
+      if (scored.length && !(steals && running)) {
         var others = scored.filter(function (man) { return man !== batter; });
         if (others.length) {
           text += ' ' + others.map(function (man) { return man.card.name; }).join(', ') +
@@ -478,6 +540,15 @@
       if (isPA) {
         bat().next = (bat().next + 1) % 9;
         closePA();
+        G.balls = 0;
+        G.strikes = 0;
+        if (counting && o.batterSb && o.batter === 2 && G.outs < 3) {
+          var seenNext = nextCount(found.text);
+          G.balls = seenNext.balls;
+          G.strikes = seenNext.strikes;
+          notes.push('The next batter starts ' + G.balls + '-' + G.strikes + '.');
+          shown.note = notes.join(' ');
+        }
       }
     }
 
@@ -485,11 +556,11 @@
       return !G.over && !G.column2 && G.outs < 2 && G.bases.some(Boolean);
     };
 
-    G.act = function (type, die) {
+    G.act = function (type, die, plain) {
       if (G.over || (type !== 'swing' && type !== 'bunt')) throw new Error('cannot ' + type + ' now');
       if (G.column2) type = G.column2.type;            // a bunt that rolled a 0 is still a bunt
       else if (type === 'bunt' && !G.canBunt()) throw new Error('cannot bunt now');
-      swingOrBunt(type, die);
+      swingOrBunt(type, die, !plain);
       advance();
     };
 
@@ -497,7 +568,7 @@
     G.roll = function (type, die) {
       var used = [];
       G.act(type, function () { var d = die(); used.push(d); return d; });
-      return { t: type, d: used };
+      return { t: type, d: used, c: 1 };
     };
 
     startHalf();
@@ -511,7 +582,7 @@
       game.act(a.t, function () {
         if (i >= a.d.length) throw new Error('saved game does not match');
         return a.d[i++];
-      });
+      }, !a.c);
     });
     return game;
   }
@@ -530,7 +601,8 @@
     return rows;
   }
 
-  var api = { create: create, replay: replay, resultRows: resultRows, chartResult: chartResult };
+  var api = { create: create, replay: replay, resultRows: resultRows, chartResult: chartResult,
+              pitchOf: pitchOf, nextCount: nextCount };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Game = api;
 })(this);

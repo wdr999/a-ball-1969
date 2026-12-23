@@ -71,15 +71,16 @@
     DATA.games = state.games;
   }
 
-  // the dice of a finished game, small: "s34b21..."
+  // the dice of a finished game, small: "S34B21..."; lower case is a roll made before the count was kept
   function pack(actions) {
-    return actions.map(function (a) { return a.t.charAt(0) + a.d.join(''); }).join('');
+    return actions.map(function (a) { return (a.c ? a.t.charAt(0).toUpperCase() : a.t.charAt(0)) + a.d.join(''); }).join('');
   }
 
   function unpack(text) {
     var out = [];
     for (var i = 0; i < text.length; i += 3) {
-      out.push({ t: text[i] === 'b' ? 'bunt' : 'swing', d: [Number(text[i + 1]), Number(text[i + 2])] });
+      var letter = text[i].toLowerCase();
+      out.push({ t: letter === 'b' ? 'bunt' : 'swing', d: [Number(text[i + 1]), Number(text[i + 2])], c: text[i] === letter ? 0 : 1 });
     }
     return out;
   }
@@ -633,7 +634,9 @@
     html += '<div class="situation">' + diamond(at) +
       '<div class="count"><button class="boxbtn" data-do="box">Box Score</button><div><div class="inning">' + (at.half ? '&#9660;' : '&#9650;') + ' ' + at.inning + '</div>' +
       '<div class="outs">' + [0, 1, 2].map(function (i) { return '<i' + (at.outs > i ? ' class="on"' : '') + '></i>'; }).join('') +
-      '<span>' + at.outs + ' out</span></div></div></div></div>';
+      '<span>' + at.outs + ' out</span></div>' +
+      '<div class="pitchcount">' + (held || G.over ? '&nbsp;' : 'Count <b>' + G.balls + '-' + G.strikes + '</b>') +
+      '</div></div></div></div>';
     html += '<button class="mound ' + pitSide + '" data-card="pit:' + pitcher.id + '"><small>' + field.team + ' pitching</small> <b>' +
       esc(pitcher.card.name) + ' <span class="grade">' + gradeText(pitcher.card) + '</span></b><span>' + line + ' &middot; ' +
       pitcher.s.SO + ' SO</span></button>';

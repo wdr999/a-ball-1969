@@ -102,6 +102,8 @@ tr[data-open], tr[data-card] { cursor: pointer; }
 .outs { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 13px; }
 .outs i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--dim); }
 .outs i.on { background: var(--gold); border-color: var(--gold); }
+.pitchcount { font-size: 13px; text-align: right; color: var(--dim); }
+.pitchcount b { color: var(--gold); font-size: 15px; }
 .fast { color: #6fdc8c; font-weight: 700; font-size: 12px; }
 
 .mound { display: flex; width: 100%; gap: 6px; align-items: baseline; padding: 4px 8px; margin: 2px 0 0; text-align: left; white-space: nowrap; overflow: hidden; }
