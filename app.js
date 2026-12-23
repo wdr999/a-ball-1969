@@ -210,7 +210,7 @@
       return '<h3>Pool ' + p + ' &middot; ' + Tournament.LEAGUE_OF[p] + '</h3><table class="box pool"><tr><th class="l">Team</th><th>W</th><th>L</th><th>Pct</th>' +
         '<th>GB</th><th>RS</th><th>RA</th><th></th></tr>' + rows + '</table>';
     }).join('') + '<p class="note">The top two of each pool go on. Ties go to the most runs scored per game, then the fewest ' +
-      'allowed. <b>In</b> means certain of the top two.</p>';
+      'allowed, then head-to-head record, then head-to-head run differential. <b>In</b> means certain of the top two.</p>';
   }
 
   function bracketPage() {

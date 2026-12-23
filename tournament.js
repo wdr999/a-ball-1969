@@ -89,11 +89,61 @@
     return POOL_GAMES + 19 + g;
   }
 
-  // better pool finish, then pool record, runs scored a game, runs allowed a game
+  // home field: better pool finish, then pool record, runs scored a game, runs allowed a game
   function better(a, b) {
     var per = function (x, n) { return x / (n || 1); };
     return a.place - b.place || b.PCT - a.PCT || per(b.RS, b.W + b.L) - per(a.RS, a.W + a.L) ||
       per(a.RA, a.W + a.L) - per(b.RA, b.W + b.L) || a.order - b.order;
+  }
+
+  var TIE_BREAKS = ['runs scored', 'runs allowed', 'head-to-head record', 'head-to-head run differential'];
+
+  // [teams with the highest value(t)], [the next], ... keeping the order within each
+  function split(group, value) {
+    var sorted = group.slice().sort(function (a, b) { return value(b) - value(a); }), parts = [];
+    sorted.forEach(function (t, i) {
+      if (i && value(t) === value(sorted[i - 1])) parts[parts.length - 1].push(t); else parts.push([t]);
+    });
+    return parts;
+  }
+
+  /* Teams level on wins and losses: most runs scored a game, then fewest allowed. If still
+     level, the games among themselves: by record, then by run differential. Whenever one of
+     these separates some of them, those still level go through the list again.
+     A team's tieBreak says what put it ahead of the next one down. */
+  function breakTies(table, done, Stats) {
+    function rank(group) {
+      if (group.length < 2) return group;
+      var among = {};
+      group.forEach(function (t) { among[t.team] = { record: 0, runs: 0 }; });
+      done.forEach(function (g) {
+        if (!among[g.away] || !among[g.home]) return;
+        var s = Stats.summary(g.rows, g.away, g.home);
+        [[g.away, g.home], [g.home, g.away]].forEach(function (pair) {
+          among[pair[0]].record += s[pair[0]].dec === 'w' ? 1 : -1;
+          among[pair[0]].runs += s[pair[0]].R - s[pair[1]].R;
+        });
+      });
+      var tests = [
+        function (t) { return t.RS / (t.W + t.L || 1); },
+        function (t) { return -t.RA / (t.W + t.L || 1); },
+        function (t) { return among[t.team].record; },
+        function (t) { return among[t.team].runs; }
+      ];
+      for (var i = 0; i < tests.length; i++) {
+        var parts = split(group, tests[i]);
+        if (parts.length === 1) continue;
+        return parts.reduce(function (out, part, k) {
+          var ranked = rank(part);
+          if (k < parts.length - 1) ranked[ranked.length - 1].tieBreak = TIE_BREAKS[i];
+          return out.concat(ranked);
+        }, []);
+      }
+      return group;
+    }
+    return split(table, function (t) { return t.W - t.L; }).reduce(function (out, level) {
+      return out.concat(rank(level));
+    }, []);
   }
 
   /* Who is through from a pool that may still be playing: in: certain of the top two;
@@ -120,7 +170,7 @@
       var done = mine.filter(function (g) { return rows[g.num]; }).map(function (g) {
         return { num: g.num, away: g.away, home: g.home, rows: rows[g.num] };
       });
-      var table = Stats.standings(pools[p], done);
+      var table = breakTies(Stats.standings(pools[p], done), done, Stats);
       marks(table, done.length === mine.length);
       tables[p] = table;
       table.slice(0, 2).forEach(function (t, place) {
