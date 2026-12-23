@@ -618,7 +618,7 @@
     var side = G.sides[at.half], field = G.sides[1 - at.half];
     var batter = side.lineup.filter(function (b) { return b.id === at.batter; })[0], pitcher = field.pitcher;
     var last = G.last && G.last.batter === at.batter ? G.last : null;
-    var t = Stats.totals(finished());
+    var t = Stats.totals(finished().filter(function (x) { return x.num !== g.num; }));
     var bs = t.batting[batter.id] || { H: 0, AB: 0, HR: 0 };
     var ps = t.pitching[pitcher.id];
     var today = Stats.parseLog(batter.log);
@@ -638,21 +638,22 @@
       esc(pitcher.card.name) + ' <span class="grade">' + gradeText(pitcher.card) + '</span></b><span>' + line + ' &middot; ' +
       pitcher.s.SO + ' SO</span></button>';
 
+    // the batter: his day and his record, then the comments on him (hitting streak, league leads,
+    // cycle watch and so on). After the roll they count what he has just done.
+    var notes = Stats.hitterNotes(finished().filter(function (x) { return x.num < g.num; }),
+      batter.id, batter.log, TEAMS.length, batter.pos === 'P').slice(0, 2);
+    html += '<button class="atbat ' + batSide + '" data-card="bat:' + batter.id + '"><span class="who"><small>' + side.team +
+      ' batting</small> <b>' + esc(batter.card.name) + speedMark(batter.card) + '</b><span>' + today.H + ' for ' + today.AB +
+      ' today &middot; ' + Stats.avg(bs.H + today.H, bs.AB + today.AB) + ', ' + (bs.HR + today.HR) + ' HR</span></span>' +
+      notes.map(function (n) { return '<span class="buzz">' + esc(n) + '</span>'; }).join('') + '</button>';
+
     // the batter's card, with the chart result laid over its top half
     html += '<div class="stage ' + batSide + '" ' + (held ? 'data-do="next"' : 'data-card="bat:' + batter.id + '"') + '>' +
       printedCard(batter.card, batter.id) +
       '<div class="chartcard" data-do="peek"' + (last ? '' : ' hidden') + '>' + (last ? chartHtml(last) : '') + '</div></div>';
 
-    // the play (before the roll, the batter's day), then the comments on him: hitting streak,
-    // league leads, cycle watch and so on. After the roll they count what he has just done.
-    var notes = Stats.hitterNotes(finished().filter(function (x) { return x.num < g.num; }),
-      batter.id, batter.log, TEAMS.length, batter.pos === 'P').slice(0, 2);
-    var said = last ? [last.text] : [today.H + ' for ' + today.AB + ' today \u00b7 ' +
-      Stats.avg(bs.H + today.H, bs.AB + today.AB) + ', ' + (bs.HR + today.HR) + ' HR'];
-    html += '<div class="strip ' + batSide + '">' +
-      said.filter(Boolean).map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') +
-      notes.map(function (n) { return '<p class="buzz">' + esc(n) + '</p>'; }).join('') +
-      (last && last.note ? '<p>' + esc(last.note) + '</p>' : '') + '</div>';
+    html += '<div class="strip ' + batSide + (last ? '' : ' quiet') + '">' + (last ? [last.text, last.note] : []).filter(Boolean)
+      .map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>';
     html += '<div class="bar">' + buttons(G) + '</div>';
     html += '<h3>Play by play</h3>' + playList(G.plays);
     return html;
