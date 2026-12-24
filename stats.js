@@ -268,6 +268,25 @@
     return out;
   }
 
+  /* The most batters in a row struck out in this team's lineup. Nobody is substituted, so
+     each man's first time up, taken down the order, then each man's second and so on, is
+     the order they came to bat. */
+  function strikeoutRun(rows, team) {
+    var order = rows.filter(function (r) { return r.team === team && r.pos !== 'SP'; })
+      .map(function (r) { return (r.log || '').replace(/[^o1234kedtfwah]/g, ''); });
+    var most = 0, run = 0, up = true;
+    for (var turn = 0; up; turn++) {
+      up = false;
+      order.forEach(function (log) {
+        if (turn >= log.length) return;
+        up = true;
+        run = log[turn] === 'k' ? run + 1 : 0;
+        most = Math.max(most, run);
+      });
+    }
+    return most;
+  }
+
   function top(list, compare, n) { return list.slice().sort(compare).slice(0, n || 5); }
 
   /* The leaders tables. finished is in schedule order; teams is how many there are.
@@ -320,6 +339,7 @@
       b.BA = round(b.AB ? b.H / b.AB : 0, 3);
       b.OPS = (onBase ? (b.H + b.BB + b.HBP) / onBase : 0) + (b.AB ? (b.H + b['2B'] + 2 * b['3B'] + 3 * b.HR) / b.AB : 0);
       b.RP = b.R + b.RBI - b.HR;
+      b.TB = b.H + b['2B'] + 2 * b['3B'] + 3 * b.HR;
     });
     pitchers.forEach(function (p) { p.ERA = round(p.IP ? p.ER * 9 / p.IP : 0, 2); });
 
@@ -335,6 +355,8 @@
       minAB: minAB, minIP: minIP,
       BA: most(hitters, 'BA'),
       OPS: most(hitters, 'OPS'),
+      H: most(batters, 'H'),
+      TB: most(batters, 'TB'),
       HR: most(batters, 'HR'),
       RBI: most(batters, 'RBI'),
       RP: most(batters, 'RP'),
@@ -356,7 +378,7 @@
   function gameHighs(finished) {
     var lists = {};
     ['R', 'H', 'HR', 'slams', 'RBI', 'RP', 'cycles', 'batterSO', 'teamR', 'teamH',
-      'pitcherSO', 'pitcherHR', 'pitcherBB', 'fewHits'].forEach(function (k) { lists[k] = []; });
+      'pitcherSO', 'pitcherRun', 'pitcherHR', 'pitcherBB', 'fewHits'].forEach(function (k) { lists[k] = []; });
 
     finished.forEach(function (game) {
       var extra = game.rows.some(function (r) { return r.pos === 'SP' && r.ip > 9; });
@@ -370,6 +392,8 @@
           if (extra) return;
           var against = lineups[opponent(game, row.team)] || NONE;
           entry('pitcherSO', against.SO, row.id, row.team);
+          var inRow = strikeoutRun(game.rows, opponent(game, row.team));
+          if (inRow > 1) entry('pitcherRun', inRow, row.id, row.team);
           entry('pitcherHR', against.HR, row.id, row.team);
           entry('pitcherBB', against.BB, row.id, row.team);
           if (against.H <= 1) entry('fewHits', against.H, row.id, row.team);

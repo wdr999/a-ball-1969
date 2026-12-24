@@ -2,7 +2,7 @@
 // there's a connection; the cache is the fallback when there isn't.
 // not 'a-ball-...': the 1976 app, at the same address, clears every other cache by that name
 var PREFIX = 'aball69-';
-var CACHE = PREFIX + 'v8';
+var CACHE = PREFIX + 'v9';
 var FILES = ['./', './index.html', './manifest.webmanifest', './style.css', './data.js',
   './game.js', './stats.js', './tournament.js', './app.js', './icon-180.png', './icon-192.png', './icon-512.png'];
 

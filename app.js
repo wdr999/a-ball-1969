@@ -284,6 +284,8 @@
     return '<h2>Batting</h2>' +
       table('Batting average', all.BA, rate) +
       table('OPS', all.OPS, rate) +
+      table('Hits', all.H, plain) +
+      table('Total bases', all.TB, plain) +
       table('Home runs', all.HR, plain) +
       table('Runs batted in', all.RBI, plain) +
       table('Runs produced', all.RP, plain) +
@@ -322,6 +324,7 @@
       table('Hits', all.teamH) +
       '<h2>Pitching</h2>' +
       table('Strikeouts', all.pitcherSO) +
+      table('Strikeouts in a row', all.pitcherRun) +
       table('Home runs allowed', all.pitcherHR) +
       table('Walks allowed', all.pitcherBB) +
       table('One-hitters and no-hitters (hits)', all.fewHits) +
