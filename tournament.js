@@ -146,15 +146,69 @@
     }, []);
   }
 
-  /* Who is through from a pool that may still be playing: in: certain of the top two;
-     out: certain to miss it. */
-  function marks(rows, done) {
-    rows.forEach(function (t, place) {
-      if (done) { t.status = place < 2 ? 'in' : 'out'; return; }
-      var left = POOL_ROUNDS - t.W - t.L;
-      var canCatch = rows.filter(function (o) { return o !== t && POOL_ROUNDS - o.L >= t.W; }).length;
-      var beyond = rows.filter(function (o) { return o !== t && o.W > t.W + left; }).length;
-      t.status = canCatch <= 1 ? 'in' : beyond >= 2 ? 'out' : '';
+  /* Which teams are through or out, found by trying every way the games left in the pool can
+     come out. Between level records: two teams that have finished stay in the table's order;
+     one that still has games is ahead of a finished one if it has already outscored it (runs
+     only go up, one at least for each further win); otherwise it is open.
+     status: 'in' certain of the top two, 'out' certain to miss it.
+     The numbers are worked the usual way, from wins and losses alone:
+     magic (the two now holding a place): this team's wins plus losses by the best of the
+     others' other rivals that would put it through;
+     elim (the rest): this team's losses plus wins by the second-best rival that would put it out. */
+  function marks(table, left) {
+    var index = {}, toPlay = table.map(function () { return 0; });
+    var wins = table.map(function (t) { return t.W; });
+    table.forEach(function (t, i) { index[t.team] = i; });
+    var games = left.map(function (g) {
+      var pair = [index[g.away], index[g.home]];
+      pair.forEach(function (i) { toPlay[i]++; });
+      return pair;
+    });
+    var safe = table.map(function () { return true; }), gone = table.map(function () { return true; });
+    var open = 2 * table.length;                  // flags not yet disproved
+    // between level records: 1 if b is sure to be above a, -1 if sure to be below, 0 if open
+    function above(a, b) {
+      var order = b < a ? 1 : -1;
+      if (!games.length) return order;
+      var x = table[a], y = table[b];
+      if (!toPlay[a] && !toPlay[b]) return x.RS !== y.RS || x.RA !== y.RA ? order : 0;
+      if (!toPlay[a]) return y.RS + wins[b] - y.W > x.RS ? 1 : 0;
+      if (!toPlay[b]) return x.RS + wins[a] - x.W > y.RS ? -1 : 0;
+      return 0;
+    }
+    function finish() {
+      table.forEach(function (t, i) {
+        var may = 0, sure = 0;                    // how many may finish above it, and must
+        for (var j = 0; j < table.length; j++) {
+          if (j === i) continue;
+          if (wins[j] > wins[i]) { may++; sure++; }
+          else if (wins[j] === wins[i]) {
+            var rank = above(i, j);
+            if (rank >= 0) may++;
+            if (rank > 0) sure++;
+          }
+        }
+        if (safe[i] && may >= 2) { safe[i] = false; open--; }
+        if (gone[i] && sure < 2) { gone[i] = false; open--; }
+      });
+    }
+    (function play(k) {
+      if (!open) return;
+      if (k === games.length) return finish();
+      games[k].forEach(function (winner) { wins[winner]++; play(k + 1); wins[winner]--; });
+    })(0);
+
+    table.forEach(function (t, place) {
+      var others = table.filter(function (o) { return o !== t; });
+      t.status = safe[place] ? 'in' : gone[place] ? 'out' : '';
+      if (t.status) return;
+      if (place < 2) {
+        others.sort(function (a, b) { return a.L - b.L; });
+        t.magic = POOL_ROUNDS + 1 - t.W - others[1].L;
+      } else {
+        others.sort(function (a, b) { return b.W - a.W; });
+        t.elim = POOL_ROUNDS + 1 - t.L - others[1].W;
+      }
     });
   }
 
@@ -171,7 +225,7 @@
         return { num: g.num, away: g.away, home: g.home, rows: rows[g.num] };
       });
       var table = breakTies(Stats.standings(pools[p], done), done, Stats);
-      marks(table, done.length === mine.length);
+      marks(table, mine.filter(function (g) { return !rows[g.num]; }));
       tables[p] = table;
       table.slice(0, 2).forEach(function (t, place) {
         seeds[p + (place + 1)] = { team: t.team, seed: p + (place + 1), place: place + 1, W: t.W, L: t.L, PCT: t.PCT,

@@ -203,15 +203,21 @@
 
   function poolsPage() {
     return Tournament.POOLS.map(function (p) {
+      var started = state.tables[p].some(function (t) { return t.W + t.L; });
       var rows = state.tables[p].map(function (t) {
+        var mark = t.status === 'in' ? 'In' : t.status === 'out' ? 'out' :
+          !started ? '' : t.magic ? 'M' + t.magic : 'E' + t.elim;
         return '<tr data-team="' + t.team + '" data-to="teams"><td class="l">' + esc(DATA.names[t.team]) + '</td><td>' + t.W + '</td><td>' + t.L +
           '</td><td>' + Stats.avg(t.W, t.W + t.L) + '</td><td>' + (t.GB ? t.GB.toFixed(1) : '-') +
-          '</td><td>' + t.RS + '</td><td>' + t.RA + '</td><td class="value">' + (t.status === 'in' ? 'In' : t.status === 'out' ? 'out' : '') + '</td></tr>';
+          '</td><td>' + t.RS + '</td><td>' + t.RA + '</td><td class="value">' + mark + '</td></tr>';
       }).join('');
       return '<h3>Pool ' + p + ' &middot; ' + Tournament.LEAGUE_OF[p] + '</h3><table class="box pool"><tr><th class="l">Team</th><th>W</th><th>L</th><th>Pct</th>' +
         '<th>GB</th><th>RS</th><th>RA</th><th></th></tr>' + rows + '</table>';
     }).join('') + '<p class="note">The top two of each pool go on. Ties go to the most runs scored per game, then the fewest ' +
-      'allowed, then head-to-head record, then head-to-head run differential. <b>In</b> means certain of the top two.</p>';
+      'allowed, then head-to-head record, then head-to-head run differential.</p>' +
+      '<p class="note"><b>In</b>: certain of the top two. <b>out</b>: cannot make it. <b>M</b>, the magic number: wins by the ' +
+      'team, plus losses by the best team outside the top two, that put it through. <b>E</b>, the elimination number: ' +
+      'losses by the team, plus wins by the second-place team, that put it out.</p>';
   }
 
   function bracketPage() {
