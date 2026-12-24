@@ -95,20 +95,25 @@ tr[data-open], tr[data-card] { cursor: pointer; }
 .diamond .path { fill: none; stroke: var(--line); stroke-width: 2; }
 .diamond .base { fill: var(--bg); stroke: var(--dim); stroke-width: 2; }
 .diamond .base.on { fill: var(--gold); stroke: var(--gold); }
-.runners { list-style: none; margin: 0; padding: 0; flex: 1; font-size: 13px; }
-.runners b { color: var(--dim); display: inline-block; width: 30px; }
-.count { display: flex; align-items: center; gap: 8px; text-align: right; }
+.runners { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; font-size: 13px; }
+.runners li { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; }
+.runners b { color: var(--dim); width: 28px; flex: none; }
+.count { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+.when { display: flex; align-items: baseline; gap: 8px; }
 .inning { font-size: 18px; font-weight: 700; line-height: 1.2; }
 .outs { display: flex; align-items: center; gap: 4px; justify-content: flex-end; font-size: 13px; }
 .outs i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--dim); }
 .outs i.on { background: var(--gold); border-color: var(--gold); }
-.pitchcount { font-size: 13px; text-align: right; color: var(--dim); }
+.pitchcount { font-size: 13px; color: var(--dim); }
 .pitchcount b { color: var(--gold); font-size: 15px; }
 .fast { color: #6fdc8c; font-weight: 700; font-size: 12px; }
 
 .mound { display: flex; width: 100%; gap: 6px; align-items: baseline; padding: 4px 8px; margin: 2px 0 0; text-align: left; white-space: nowrap; overflow: hidden; }
 .mound small { font-size: 11px; }
-.mound b { font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.mound b { display: flex; gap: 5px; align-items: baseline; font-size: 14px; flex: 1; min-width: 0; }
+.mound b .nm { font-size: inherit; }
+/* a long name is cut short with "..."; what follows it stays */
+.nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mound span { font-size: 12px; }
 .mound.away { background: #1d4f86; border-color: #5b93cf; }
 .mound.home { background: #7a2e2e; border-color: #c76a6a; }
@@ -118,7 +123,7 @@ tr[data-open], tr[data-card] { cursor: pointer; }
 .atbat span { display: block; white-space: nowrap; overflow: hidden; }
 .atbat .who { display: flex; gap: 6px; align-items: baseline; line-height: 18px; }
 .atbat small { font-size: 11px; }
-.atbat b { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.atbat b { display: flex; gap: 4px; flex: 1; min-width: 0; font-size: 14px; }
 .atbat b span { display: inline; }
 .atbat .who > span { font-size: 12px; }
 .atbat .buzz { color: #ffe29a; font-size: 12.5px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; }
@@ -196,7 +201,7 @@ tr[data-open], tr[data-card] { cursor: pointer; }
 .card { max-width: 340px; margin: 0 auto; background: #fff; color: #111; border-radius: 12px; padding: 12px 14px; border-top: 8px solid #1565c0; }
 .card.pit { border-top-color: var(--red); }
 .panel { max-width: 460px; margin: 0 auto; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px 10px 8px; }
-button.boxbtn { padding: 4px 9px; font-size: 13px; white-space: nowrap; }
+button.boxbtn { padding: 2px 9px; font-size: 13px; white-space: nowrap; }
 .card h2 { margin: 0; }
 .card .from { color: #555; }
 .card td { padding: 1px 4px; text-align: right; font-size: 14px; border-bottom: 1px solid #ddd; }

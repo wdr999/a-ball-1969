@@ -632,13 +632,13 @@
 
     html += lineScore(g, lines(G), sums(G), G.over ? null : { inning: at.inning });
     html += '<div class="situation">' + diamond(at) +
-      '<div class="count"><button class="boxbtn" data-do="box">Box Score</button><div><div class="inning">' + (at.half ? '&#9660;' : '&#9650;') + ' ' + at.inning + '</div>' +
+      '<div class="count"><div class="when"><span class="pitchcount">' +
+      (held || G.over ? '' : 'Count <b>' + G.balls + '-' + G.strikes + '</b>') +
+      '</span><span class="inning">' + (at.half ? '&#9660;' : '&#9650;') + ' ' + at.inning + '</span></div>' +
       '<div class="outs">' + [0, 1, 2].map(function (i) { return '<i' + (at.outs > i ? ' class="on"' : '') + '></i>'; }).join('') +
-      '<span>' + at.outs + ' out</span></div>' +
-      '<div class="pitchcount">' + (held || G.over ? '&nbsp;' : 'Count <b>' + G.balls + '-' + G.strikes + '</b>') +
-      '</div></div></div></div>';
-    html += '<button class="mound ' + pitSide + '" data-card="pit:' + pitcher.id + '"><small>' + field.team + ' pitching</small> <b>' +
-      esc(pitcher.card.name) + ' <span class="grade">' + gradeText(pitcher.card) + '</span></b><span>' + line + ' &middot; ' +
+      '<span>' + at.outs + ' out</span></div><button class="boxbtn" data-do="box">Box Score</button></div></div>';
+    html += '<button class="mound ' + pitSide + '" data-card="pit:' + pitcher.id + '"><small>' + field.team + ' pitching</small> <b><span class="nm">' +
+      esc(pitcher.card.name) + '</span><span class="grade">' + gradeText(pitcher.card) + '</span></b><span>' + line + ' &middot; ' +
       pitcher.s.SO + ' SO</span></button>';
 
     // the batter: his day and his record, then the comments on him (hitting streak, league leads,
@@ -646,7 +646,7 @@
     var notes = Stats.hitterNotes(finished().filter(function (x) { return x.num < g.num; }),
       batter.id, batter.log, TEAMS.length, batter.pos === 'P').slice(0, 2);
     html += '<button class="atbat ' + batSide + '" data-card="bat:' + batter.id + '"><span class="who"><small>' + side.team +
-      ' batting</small> <b>' + esc(batter.card.name) + speedMark(batter.card) + '</b><span>' + today.H + ' for ' + today.AB +
+      ' batting</small> <b><span class="nm">' + esc(batter.card.name) + '</span>' + speedMark(batter.card) + '</b><span>' + today.H + ' for ' + today.AB +
       ' today &middot; ' + Stats.avg(bs.H + today.H, bs.AB + today.AB) + ', ' + (bs.HR + today.HR) + ' HR</span></span>' +
       notes.map(function (n) { return '<span class="buzz">' + esc(n) + '</span>'; }).join('') + '</button>';
 
@@ -681,7 +681,7 @@
     });
     svg += '</svg>';
     var names = G.bases.map(function (r, i) {
-      return r ? '<li><b>' + ['1st', '2nd', '3rd'][i] + '</b> ' + esc(r.batter.card.last) + speedMark(r.batter.card) + '</li>' : '';
+      return r ? '<li><b>' + ['1st', '2nd', '3rd'][i] + '</b><span class="nm">' + esc(r.batter.card.last) + '</span>' + speedMark(r.batter.card) + '</li>' : '';
     }).join('');
     return svg + '<ul class="runners">' + (names || '<li>Bases empty</li>') + '</ul>';
   }
