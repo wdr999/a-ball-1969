@@ -48,16 +48,19 @@
 
   function speedOf(runner) { return runner.batter.card.speed || '-'; }
 
-  /* The chart result of `number` for this situation. */
-  function chartResult(data, sit, number, grade, outs, speeds, letters) {
+  /* The chart result of `number` for this situation. The charts give some results twice, for the
+     infield in and back; infieldIn picks the first, and otherwise the infield is back. */
+  function chartResult(data, sit, number, grade, outs, speeds, letters, infieldIn) {
     var key = sit + '|' + number + '|' + (number <= 11 ? (grade === 'A&C' ? 'A' : grade) : '-');
     var cell = data.chart.cells[key];
+    var drawnIn = !!(infieldIn && cell.in);
+    if (drawnIn) cell = cell.in;
     var index = cell.o;
     if (cell.by) {
       var parts = [outs === 2 ? '1' : '0', speeds, letters];
       index = cell.o[cell.by.map(function (i) { return parts[i]; }).join('|')];
     }
-    return { result: data.chart.outcomes[index], text: cell.t };
+    return { result: data.chart.outcomes[index], text: cell.t, infield: drawnIn };
   }
 
   // the bunt chart: a W or Z pitcher, or a Fast or Slow runner, can change a result
@@ -281,7 +284,7 @@
                err: moving ? o.err : 0, cond: [], batterSb: 0 };
     }
 
-    function swingOrBunt(type, die, counting) {
+    function swingOrBunt(type, die, counting, infieldIn) {
       var batter = G.batter(), pitcher = fld().pitcher;
       var dice = [die(), die()];
       var first = G.column2;          // set when this roll reads column 2
@@ -308,10 +311,12 @@
       var runners = G.bases.filter(Boolean);
       var found = type === 'bunt'
         ? buntResult(data, sit, num, G.bases, batter, pitcher.card.ratings)
-        : chartResult(data, sit, num, grade, G.outs, runners.map(speedOf).join(''), pitcher.card.ratings);
+        : chartResult(data, sit, num, grade, G.outs, runners.map(speedOf).join(''), pitcher.card.ratings,
+          infieldIn && G.canInfield());
       var o = unpack(found.result);
       var shown = { batter: batter.id, dice: dice, roll: roll, face: face, number: num, chart: found.text, bunt: type === 'bunt' };
       if (first) shown.first = first.roll;
+      if (found.infield) shown.infield = true;
       if (notes.length) shown.note = notes.join(' ');
       G.last = shown;
       pa.started = true;
@@ -556,19 +561,26 @@
       return !G.over && !G.column2 && G.outs < 2 && G.bases.some(Boolean);
     };
 
-    G.act = function (type, die, plain) {
+    // the infield can come in with a runner on third and fewer than two out (bunts have their own chart)
+    G.canInfield = function () {
+      return !G.over && G.outs < 2 && !!G.bases[2] && !(G.column2 && G.column2.type === 'bunt');
+    };
+
+    G.act = function (type, die, plain, infieldIn) {
       if (G.over || (type !== 'swing' && type !== 'bunt')) throw new Error('cannot ' + type + ' now');
       if (G.column2) type = G.column2.type;            // a bunt that rolled a 0 is still a bunt
       else if (type === 'bunt' && !G.canBunt()) throw new Error('cannot bunt now');
-      swingOrBunt(type, die, !plain);
+      swingOrBunt(type, die, !plain, infieldIn);
       advance();
     };
 
     /* Run one action and keep its dice, for saving. */
-    G.roll = function (type, die) {
-      var used = [];
-      G.act(type, function () { var d = die(); used.push(d); return d; });
-      return { t: type, d: used, c: 1 };
+    G.roll = function (type, die, infieldIn) {
+      var used = [], drawnIn = !!infieldIn && type === 'swing' && G.canInfield();
+      G.act(type, function () { var d = die(); used.push(d); return d; }, false, drawnIn);
+      var action = { t: type, d: used, c: 1 };
+      if (drawnIn) action.i = 1;
+      return action;
     };
 
     startHalf();
@@ -582,7 +594,7 @@
       game.act(a.t, function () {
         if (i >= a.d.length) throw new Error('saved game does not match');
         return a.d[i++];
-      }, !a.c);
+      }, !a.c, !!a.i);
     });
     return game;
   }

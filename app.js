@@ -71,16 +71,21 @@
     DATA.games = state.games;
   }
 
-  // the dice of a finished game, small: "S34B21..."; lower case is a roll made before the count was kept
+  // the dice of a finished game, small: "S34B21I55..." (I: a swing with the infield in); lower case is a
+  // roll made before the count was kept
   function pack(actions) {
-    return actions.map(function (a) { return (a.c ? a.t.charAt(0).toUpperCase() : a.t.charAt(0)) + a.d.join(''); }).join('');
+    return actions.map(function (a) {
+      return (a.i ? 'I' : a.c ? a.t.charAt(0).toUpperCase() : a.t.charAt(0)) + a.d.join('');
+    }).join('');
   }
 
   function unpack(text) {
     var out = [];
     for (var i = 0; i < text.length; i += 3) {
       var letter = text[i].toLowerCase();
-      out.push({ t: letter === 'b' ? 'bunt' : 'swing', d: [Number(text[i + 1]), Number(text[i + 2])], c: text[i] === letter ? 0 : 1 });
+      var action = { t: letter === 'b' ? 'bunt' : 'swing', d: [Number(text[i + 1]), Number(text[i + 2])], c: text[i] === letter ? 0 : 1 };
+      if (letter === 'i') action.i = 1;                     // a swing with the infield in
+      out.push(action);
     }
     return out;
   }
@@ -554,6 +559,7 @@
 
   /* ------------------------------------------------------------ the game */
   var current = null;                      // the game.js object on screen
+  var infield = false;                     // the infield is in for the man now batting
   // the plate appearance just ended, kept on screen until Next: its card, chart result
   // and the situation it left
   var held = null;
@@ -565,6 +571,7 @@
     view.num = num;
     current = null;
     held = null;
+    infield = false;
     var live = liveOf(g);
     if (!rowsOf(g) && live) {
       try { current = Game.replay(DATA, num, live.actions); }
@@ -677,7 +684,7 @@
       '<span class="entry"><i>' + last.roll + '-</i><b>' + esc(last.face) + '</b></span>' +
       (last.first ? '<small>column 2</small>' : '') + '</div>' +
       '<p class="result">' + esc(last.label) + '</p>' +
-      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '');
+      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : last.infield ? 'Infield in, chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '');
   }
 
   function diamond(G) {
@@ -703,7 +710,7 @@
     return '<div class="dice">' + dice + '<span class="entry"><i>' + last.roll + '-</i><b>' + esc(last.face) + '</b></span>' +
       (last.first ? '<small>column 2</small>' : '') + '</div>' +
       '<p class="result">' + esc(last.label) + '</p>' +
-      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '') +
+      (last.chart ? '<p class="from">' + (last.bunt ? 'Bunt chart' : last.infield ? 'Infield in, chart' : 'Chart') + ' ' + last.number + ': ' + esc(last.chart) + '</p>' : '') +
       (last.note ? '<p class="flag">' + esc(last.note) + '</p>' : '') +
       (last.text ? '<p class="said">' + esc(last.text) + '</p>' : '');
   }
@@ -720,20 +727,26 @@
         '<button class="bunt" data-do="home">Back</button>';
     }
     if (G.column2) return '<button class="swing extra" data-act="swing">Roll Column 2</button>';
-    return '<button class="bunt" data-act="bunt"' + (G.canBunt() ? '' : ' disabled') + '>Bunt</button>' +
+    var field = G.canInfield() ? '<button class="infield' + (infield ? ' on' : '') + '" data-do="infield" aria-pressed="' +
+      infield + '">' + infieldLabel() + '</button>' : '';
+    return field + '<button class="bunt" data-act="bunt"' + (G.canBunt() ? '' : ' disabled') + '>Bunt</button>' +
       '<button class="swing" data-act="swing">Swing Away</button>';
   }
+
+  function infieldLabel() { return 'Infield<br>' + (infield ? 'In' : 'Back'); }
 
   function act(type) {
     if (rolling || !current) return;
     var G = current, g = G.meta, num = g.num;
     var half = G.half, inning = G.inning, batter = G.batter().id, second = !!G.column2;
-    var action = G.roll(type, die);
+    var action = G.roll(type, die, infield);
     // a new batter or a new half: hold this one on screen
     var same = G.half === half;
     held = G.over || !same || G.batter().id !== batter
       ? { inning: inning, half: half, batter: batter, outs: same ? G.outs : 3, bases: same ? G.bases : [null, null, null] }
       : null;
+    // the infield goes back for the next man, and once nobody is on third
+    if (!same || G.batter().id !== batter || !G.canInfield()) infield = false;
     // saved before the dice stop tumbling, so a roll can't be taken back
     var live = forGame(saved.live[num], g) || (saved.live[num] = { away: g.away, home: g.home, actions: [] });
     live.actions.push(action);
@@ -944,6 +957,13 @@
     if (el.hasAttribute('data-card')) return showCard(el.getAttribute('data-card'));
     if (what === 'home') return goHome();
     if (what === 'box') return showBox();
+    if (what === 'infield') {                                  // just the button: the screen stays put
+      infield = !infield;
+      el.classList.toggle('on', infield);
+      el.setAttribute('aria-pressed', String(infield));
+      el.innerHTML = infieldLabel();
+      return;
+    }
     if (what === 'peek') { el.classList.toggle('faded'); return; }
     if (what === 'next') { held = null; render(); window.scrollTo(0, 0); return; }
     if (what === 'play') { current = Game.create(DATA, view.num); held = null; render(); window.scrollTo(0, 0); return; }
